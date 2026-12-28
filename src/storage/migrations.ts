@@ -1,6 +1,6 @@
 import { DEFAULT_FEATURE_FLAGS } from '../config/featureFlags';
 import { APP_VERSION, SCHEMA_VERSION } from '../config/version';
-import type { PersistedUserData } from '../types';
+import type { PersistedUserData, Track } from '../types';
 
 export function createDefaultUserData(): PersistedUserData {
   return {
@@ -8,7 +8,7 @@ export function createDefaultUserData(): PersistedUserData {
     appVersion: APP_VERSION,
     profile: {
       displayName: 'Listener',
-      subtitle: 'Ad-Free Local Edition',
+      subtitle: 'Ad-Free Audio Edition',
       avatarEmoji: '🎧',
       avatarHue: 272,
       hasSetName: false,
@@ -31,6 +31,9 @@ export function createDefaultUserData(): PersistedUserData {
       },
     ],
     localTracks: [],
+    licensedIndieTracks: [],
+    artistSubmissions: [],
+    consentRecords: [],
     externalTrackCache: {},
     recentTrackIds: ['sn-saanjh', 'sn-purple-meadow', 'sn-amber-terrace', 'sn-pulse-drive'],
     recentPlaylistIds: ['pl-chill-vibes', 'pl-bollywood-hits', 'pl-workout-beats'],
@@ -99,7 +102,8 @@ export function createDefaultUserData(): PersistedUserData {
       crossfadeSeconds: 2,
       normalizedVolume: true,
       showVisualizer: true,
-      fallbackToAmbient: true,
+      // Honest audio-only default: never silently replace unavailable tracks with synth audio
+      fallbackToAmbient: false,
     },
     notificationSettings: {
       trackChangeToasts: true,
@@ -109,6 +113,21 @@ export function createDefaultUserData(): PersistedUserData {
     featureFlags: { ...DEFAULT_FEATURE_FLAGS },
     migrationLog: [`Initialized schema v${SCHEMA_VERSION} (${APP_VERSION})`],
   };
+}
+
+function normalizeTrackAvailability(track: Track): Track {
+  if (track.sourceType === 'metadata-only') {
+    return {
+      ...track,
+      availability: 'unavailable',
+      unavailableReason:
+        track.unavailableReason || 'No authorized full-length audio source matched yet.',
+    };
+  }
+  if (track.sourceType === 'online-itunes') {
+    return { ...track, availability: 'preview' };
+  }
+  return { ...track, availability: track.availability ?? 'available' };
 }
 
 /**
@@ -150,7 +169,7 @@ export function migrateUserData(raw: unknown): PersistedUserData {
     data.featureFlags = { ...DEFAULT_FEATURE_FLAGS, ...((data.featureFlags as Record<string, boolean>) ?? {}) };
     data.schemaVersion = 2;
     version = 2;
-    log.push(`Migrated v1 → v2 (added taste affinity & feature flags)`);
+    log.push('Migrated v1 → v2 (added taste affinity & feature flags)');
   }
 
   // v2 -> v3: replace legacy mockup default name with generic Listener & allow user-chosen names
@@ -162,7 +181,30 @@ export function migrateUserData(raw: unknown): PersistedUserData {
       data.profile = { ...prof, hasSetName: true };
     }
     data.schemaVersion = 3;
+    version = 3;
     log.push('Migrated v2 → v3 (default profile set to Listener)');
+  }
+
+  // v3 -> v4: honest unavailable-track behavior, independent artist uploads & consent records
+  if (version < 4) {
+    const pb = (data.playbackSettings as Record<string, unknown> | undefined) ?? {};
+    data.playbackSettings = { ...base.playbackSettings, ...pb, fallbackToAmbient: false };
+    data.licensedIndieTracks = Array.isArray(data.licensedIndieTracks) ? data.licensedIndieTracks : [];
+    data.artistSubmissions = Array.isArray(data.artistSubmissions) ? data.artistSubmissions : [];
+    data.consentRecords = Array.isArray(data.consentRecords) ? data.consentRecords : [];
+    data.schemaVersion = 4;
+    log.push('Migrated v3 → v4 (audio-only honest playback & artist consent schema)');
+  }
+
+  const rawCache =
+    data.externalTrackCache && typeof data.externalTrackCache === 'object'
+      ? (data.externalTrackCache as Record<string, Track>)
+      : {};
+  const normalizedCache: Record<string, Track> = {};
+  for (const [k, tr] of Object.entries(rawCache)) {
+    if (tr && typeof tr === 'object' && typeof tr.id === 'string') {
+      normalizedCache[k] = normalizeTrackAvailability(tr);
+    }
   }
 
   const merged: PersistedUserData = {
@@ -185,17 +227,19 @@ export function migrateUserData(raw: unknown): PersistedUserData {
     },
     likedTrackIds: Array.isArray(data.likedTrackIds) ? data.likedTrackIds.filter((x): x is string => typeof x === 'string') : base.likedTrackIds,
     userPlaylists: Array.isArray(data.userPlaylists) ? data.userPlaylists : base.userPlaylists,
-    localTracks: Array.isArray(data.localTracks) ? data.localTracks : base.localTracks,
+    localTracks: Array.isArray(data.localTracks) ? data.localTracks.map(normalizeTrackAvailability) : base.localTracks,
+    licensedIndieTracks: Array.isArray(data.licensedIndieTracks)
+      ? data.licensedIndieTracks.map(normalizeTrackAvailability)
+      : base.licensedIndieTracks,
+    artistSubmissions: Array.isArray(data.artistSubmissions) ? data.artistSubmissions : base.artistSubmissions,
+    consentRecords: Array.isArray(data.consentRecords) ? data.consentRecords : base.consentRecords,
     recentTrackIds: Array.isArray(data.recentTrackIds) ? data.recentTrackIds : base.recentTrackIds,
     recentPlaylistIds: Array.isArray(data.recentPlaylistIds) ? data.recentPlaylistIds : base.recentPlaylistIds,
     queueTrackIds: Array.isArray(data.queueTrackIds) ? data.queueTrackIds : base.queueTrackIds,
     tasteSignals: data.tasteSignals && typeof data.tasteSignals === 'object' ? (data.tasteSignals as PersistedUserData['tasteSignals']) : base.tasteSignals,
     moodAffinity: data.moodAffinity && typeof data.moodAffinity === 'object' ? (data.moodAffinity as Record<string, number>) : base.moodAffinity,
     genreAffinity: data.genreAffinity && typeof data.genreAffinity === 'object' ? (data.genreAffinity as Record<string, number>) : base.genreAffinity,
-    externalTrackCache:
-      data.externalTrackCache && typeof data.externalTrackCache === 'object'
-        ? (data.externalTrackCache as Record<string, any>)
-        : {},
+    externalTrackCache: normalizedCache,
     migrationLog: log.length > 0 ? log : base.migrationLog,
   };
 

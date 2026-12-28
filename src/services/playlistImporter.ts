@@ -9,7 +9,7 @@ export interface ParsedTrackEntry {
 
 export interface PlaylistParseResult {
   entries: ParsedTrackEntry[];
-  detectedPlatformUrl: 'spotify' | 'apple' | null;
+  detectedPlatformUrl: 'spotify' | 'apple' | 'youtube' | null;
 }
 
 function parseDuration(str: string): number | undefined {
@@ -21,16 +21,20 @@ function parseDuration(str: string): number | undefined {
 /**
  * Parses pasted Spotify / Apple Music tracklists, "Song - Artist", "Song by Artist",
  * CSV rows ("Title,Artist"), or numbered multi-line clipboard copies.
+ * Explicitly refuses YouTube URLs — SONARA is audio-only and never extracts YouTube audio.
  */
 export function parsePastedTracklist(rawText: string, swapArtistTitle = false): PlaylistParseResult {
   const text = rawText.trim();
   if (!text) return { entries: [], detectedPlatformUrl: null };
 
-  const detectedPlatformUrl: 'spotify' | 'apple' | null = /open\.spotify\.com|spotify:/i.test(text)
-    ? 'spotify'
-    : /music\.apple\.com/i.test(text)
-      ? 'apple'
-      : null;
+  const detectedPlatformUrl: 'spotify' | 'apple' | 'youtube' | null =
+    /(?:youtube\.com|youtu\.be|music\.youtube\.com)/i.test(text)
+      ? 'youtube'
+      : /open\.spotify\.com|spotify:/i.test(text)
+        ? 'spotify'
+        : /music\.apple\.com/i.test(text)
+          ? 'apple'
+          : null;
 
   const lines = text
     .split(/\r?\n/)
@@ -40,10 +44,10 @@ export function parsePastedTracklist(rawText: string, swapArtistTitle = false): 
   const entries: ParsedTrackEntry[] = [];
 
   for (let i = 0; i < lines.length; i += 1) {
-    let line = lines[i].replace(/^\d+[\.\)]\s*/, '').trim();
+    const line = lines[i].replace(/^\d+[\.\)]\s*/, '').trim();
     if (!line) continue;
 
-    // Tab-separated (typical Spotify desktop copy)
+    // Tab-separated (typical desktop copy)
     if (line.includes('\t')) {
       const parts = line.split('\t').map((p) => p.trim()).filter(Boolean);
       if (parts.length >= 2) {
@@ -118,7 +122,12 @@ export async function buildImportedTracks(
 ): Promise<Track[]> {
   const results: Track[] = [];
   const total = entries.length;
-  const fallbackArt = ['/assets/cover-saanjh.webp', '/assets/cover-chill-vibes.webp', '/assets/cover-midnight-lofi.webp', '/assets/cover-bollywood.webp'];
+  const fallbackArt = [
+    '/assets/cover-saanjh.webp',
+    '/assets/cover-chill-vibes.webp',
+    '/assets/cover-midnight-lofi.webp',
+    '/assets/cover-bollywood.webp',
+  ];
   const fallbackAccents = ['#a855f7', '#c084fc', '#6366f1', '#f97316'];
 
   for (let i = 0; i < total; i += 1) {
@@ -134,34 +143,29 @@ export async function buildImportedTracks(
           id: `imp-${Date.now()}-${i}-${found[0].id}`,
           title: entry.title || found[0].title,
           artist: entry.artist !== 'Unknown Artist' ? entry.artist : found[0].artist,
+          availability: found[0].sourceType === 'online-itunes' ? 'preview' : 'available',
         };
       }
     }
     if (matched) {
       results.push(matched);
     } else {
+      // Honestly mark unmatched tracks as unavailable instead of pretending they play
       results.push({
         id: `imp-meta-${Date.now()}-${i}`,
         title: entry.title,
         artist: entry.artist,
         album: 'Imported Playlist',
-        duration: entry.duration ?? 195,
+        duration: entry.duration ?? 0,
         artwork: fallbackArt[i % fallbackArt.length],
         accentHex: fallbackAccents[i % fallbackAccents.length],
         moods: ['Chill'],
         genres: ['Indie'],
         kind: 'song',
         sourceType: 'metadata-only',
+        availability: 'unavailable',
+        unavailableReason: 'No authorized full-length audio source matched yet. Import a local MP3 file to play.',
         addedAt: Date.now(),
-        synthPreset: {
-          bpm: 82 + (i % 5) * 6,
-          rootMidi: 53 + (i % 7) * 2,
-          scale: i % 2 === 0 ? 'pentatonic' : 'minor',
-          chordProgression: [0, 3, 4, 2],
-          style: i % 3 === 0 ? 'lofi' : 'ambient',
-          warmth: 0.62,
-          groove: 0.42,
-        },
       });
     }
     onProgress?.(i + 1, total);

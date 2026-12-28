@@ -10,7 +10,8 @@ export const SearchScreen: React.FC = () => {
   const { allTracks, searchQuery, setSearchQuery, setImportModalTab, data, t } = useSonara();
   const [onlineFullResults, setOnlineFullResults] = useState<Track[]>([]);
   const [onlinePreviewResults, setOnlinePreviewResults] = useState<Track[]>([]);
-  const [fullOnly, setFullOnly] = useState(true);
+  const [sourceScope, setSourceScope] = useState<'full' | 'indie' | 'local' | 'all'>('full');
+  const fullOnly = sourceScope !== 'all';
   const [usedProviders, setUsedProviders] = useState<string[]>([]);
   const [loadingOnline, setLoadingOnline] = useState(false);
   const [networkNote, setNetworkNote] = useState<string | null>(null);
@@ -19,25 +20,35 @@ export const SearchScreen: React.FC = () => {
   const [activeFilterLabel, setActiveFilterLabel] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
 
-  // Instant local filtering across built-in catalog + local uploads + cached tracks
+  // Instant local filtering across built-in catalog + licensed indie + local uploads + cached tracks
   const localMatches = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    if (!q) return [];
-    return allTracks.filter(
-      (tr) =>
-        (!fullOnly || tr.sourceType !== 'online-itunes') &&
-        (tr.title.toLowerCase().includes(q) ||
-          tr.artist.toLowerCase().includes(q) ||
-          tr.album.toLowerCase().includes(q) ||
-          tr.moods.some((m) => m.toLowerCase().includes(q)) ||
-          tr.genres.some((g) => g.toLowerCase().includes(q))),
-    );
-  }, [allTracks, fullOnly, searchQuery]);
+    if (!q && sourceScope !== 'indie' && sourceScope !== 'local') return [];
+    return allTracks.filter((tr) => {
+      if (sourceScope === 'full' && tr.sourceType === 'online-itunes') return false;
+      if (sourceScope === 'indie' && tr.sourceType !== 'licensed-indie') return false;
+      if (sourceScope === 'local' && tr.sourceType !== 'local-file') return false;
+      if (!q) return true;
+      return (
+        tr.title.toLowerCase().includes(q) ||
+        tr.artist.toLowerCase().includes(q) ||
+        tr.album.toLowerCase().includes(q) ||
+        tr.moods.some((m) => m.toLowerCase().includes(q)) ||
+        tr.genres.some((g) => g.toLowerCase().includes(q))
+      );
+    });
+  }, [allTracks, searchQuery, sourceScope]);
 
   // Debounced multi-source open online search (Audius FULL streams first, iTunes 30s previews secondary)
   useEffect(() => {
     const q = searchQuery.trim();
-    if (q.length < 2 || !data.playbackSettings.enableOnlineSearch || !data.featureFlags.enableOnlineSearch) {
+    if (
+      q.length < 2 ||
+      sourceScope === 'indie' ||
+      sourceScope === 'local' ||
+      !data.playbackSettings.enableOnlineSearch ||
+      !data.featureFlags.enableOnlineSearch
+    ) {
       setOnlineFullResults([]);
       setOnlinePreviewResults([]);
       setUsedProviders([]);
@@ -84,6 +95,7 @@ export const SearchScreen: React.FC = () => {
     data.playbackSettings.enableAudius,
     data.playbackSettings.enableOnlineSearch,
     searchQuery,
+    sourceScope,
   ]);
 
   const handleSelectChip = (term: string, label: string) => {
@@ -96,10 +108,11 @@ export const SearchScreen: React.FC = () => {
     setActiveFilterLabel(null);
     setOnlineFullResults([]);
     setOnlinePreviewResults([]);
+    setSourceScope('full');
     inputRef.current?.focus();
   };
 
-  const hasQuery = searchQuery.trim().length > 0;
+  const hasQuery = searchQuery.trim().length > 0 || sourceScope === 'indie' || sourceScope === 'local';
   const displayedMoods = showAllMoods ? MOODS : MOODS.slice(0, 4);
   const displayedGenres = showAllGenres ? GENRES : GENRES.slice(0, 4);
   const showPreviews = !fullOnly && onlinePreviewResults.length > 0;
@@ -146,21 +159,33 @@ export const SearchScreen: React.FC = () => {
         )}
       </div>
 
-      {/* Full Songs vs Previews Filter Strip */}
+      {/* Audio-Only Source Filter Strip */}
       <div className="chips-row no-scrollbar" style={{ marginBottom: 16 }}>
         <button
           id="search-full-only"
-          className={`chip ${fullOnly ? 'active' : ''}`}
-          onClick={() => setFullOnly(true)}
+          className={`chip ${sourceScope === 'full' ? 'active' : ''}`}
+          onClick={() => setSourceScope('full')}
         >
-          Full Songs Only
+          Full Songs
+        </button>
+        <button
+          className={`chip ${sourceScope === 'indie' ? 'active' : ''}`}
+          onClick={() => setSourceScope('indie')}
+        >
+          Licensed Indie
+        </button>
+        <button
+          className={`chip ${sourceScope === 'local' ? 'active' : ''}`}
+          onClick={() => setSourceScope('local')}
+        >
+          Local Audio
         </button>
         <button
           id="search-include-previews"
-          className={`chip ${!fullOnly ? 'active' : ''}`}
-          onClick={() => setFullOnly(false)}
+          className={`chip ${sourceScope === 'all' ? 'active' : ''}`}
+          onClick={() => setSourceScope('all')}
         >
-          + 30s Label Previews
+          + 30s Previews
         </button>
         {data.featureFlags.enableLocalAudioUpload && (
           <button className="chip" onClick={() => setImportModalTab('local')}>
@@ -246,12 +271,12 @@ export const SearchScreen: React.FC = () => {
           )}
 
           {/* Hint when Full Songs Only hid iTunes previews */}
-          {fullOnly && !loadingOnline && onlinePreviewResults.length > 0 && (
+          {sourceScope === 'full' && !loadingOnline && onlinePreviewResults.length > 0 && (
             <div className="search-status-note" style={{ justifyContent: 'space-between', flexWrap: 'wrap' }}>
               <span>{onlinePreviewResults.length} commercial 30s previews hidden.</span>
               <button
                 className="toast-action"
-                onClick={() => setFullOnly(false)}
+                onClick={() => setSourceScope('all')}
               >
                 Show 30s Previews
               </button>

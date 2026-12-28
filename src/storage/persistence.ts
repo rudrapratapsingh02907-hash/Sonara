@@ -1,4 +1,12 @@
-import { saveMetaSnapshot } from './db';
+import {
+  STORE_CONSENTS,
+  STORE_PLAYLISTS,
+  STORE_SETTINGS,
+  STORE_SUBMISSIONS,
+  STORE_TRACKS,
+  putInStore,
+  saveMetaSnapshot,
+} from './db';
 import { createDefaultUserData, migrateUserData } from './migrations';
 import type { PersistedUserData } from '../types';
 
@@ -17,6 +25,31 @@ export function loadPersistedData(): PersistedUserData {
 
 let saveTimer: number | null = null;
 
+async function syncToIndexedDb(data: PersistedUserData): Promise<void> {
+  try {
+    await Promise.all([
+      putInStore(STORE_TRACKS, 'local_tracks', data.localTracks),
+      putInStore(STORE_TRACKS, 'licensed_indie_tracks', data.licensedIndieTracks),
+      putInStore(STORE_PLAYLISTS, 'user_playlists', data.userPlaylists),
+      putInStore(STORE_SUBMISSIONS, 'all_submissions', data.artistSubmissions),
+      putInStore(STORE_CONSENTS, 'all_consents', data.consentRecords),
+      putInStore(STORE_SETTINGS, 'app_settings', {
+        profile: data.profile,
+        theme: data.theme,
+        language: data.language,
+        playbackSettings: data.playbackSettings,
+        notificationSettings: data.notificationSettings,
+        featureFlags: data.featureFlags,
+        schemaVersion: data.schemaVersion,
+        appVersion: data.appVersion,
+      }),
+      saveMetaSnapshot('latest_state', data),
+    ]);
+  } catch {
+    // Non-fatal fallback when IndexedDB is restricted
+  }
+}
+
 export function scheduleSavePersistedData(data: PersistedUserData): void {
   if (saveTimer !== null) {
     window.clearTimeout(saveTimer);
@@ -26,7 +59,6 @@ export function scheduleSavePersistedData(data: PersistedUserData): void {
     try {
       const serialized = JSON.stringify(data);
       localStorage.setItem(STORAGE_KEY, serialized);
-      void saveMetaSnapshot('latest_state', data);
     } catch {
       // Handle storage quota safely by pruning external track cache
       try {
@@ -36,6 +68,7 @@ export function scheduleSavePersistedData(data: PersistedUserData): void {
         // non-fatal
       }
     }
+    void syncToIndexedDb(data);
   }, 220);
 }
 

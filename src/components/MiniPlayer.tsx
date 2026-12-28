@@ -1,13 +1,17 @@
 import React from 'react';
-import { Loader2, Pause, Play, SkipForward } from 'lucide-react';
+import { AlertCircle, Loader2, Pause, Play, SkipForward } from 'lucide-react';
 import { useSonara } from '../store/useSonaraStore';
+import { formatTime, isTrackPlayable } from '../utils/format';
 
 export const MiniPlayer: React.FC = () => {
   const { currentTrack, playback, togglePlayPause, playNext, setFullPlayerOpen } = useSonara();
   if (!currentTrack) return null;
 
+  const playable = isTrackPlayable(currentTrack) || playback.usingSynthFallback;
   const pct =
-    playback.duration > 0 ? Math.max(0, Math.min(100, (playback.currentTime / playback.duration) * 100)) : 0;
+    playable && playback.duration > 0
+      ? Math.max(0, Math.min(100, (playback.currentTime / playback.duration) * 100))
+      : 0;
 
   return (
     <div className="mini-player" role="region" aria-label="Mini audio player">
@@ -15,7 +19,7 @@ export const MiniPlayer: React.FC = () => {
         id="mini-player-open"
         className="mini-main"
         onClick={() => setFullPlayerOpen(true)}
-        aria-label={`Open player for ${currentTrack.title}`}
+        aria-label={`Open Now Playing for ${currentTrack.title}`}
       >
         <img
           src={currentTrack.artwork}
@@ -29,7 +33,13 @@ export const MiniPlayer: React.FC = () => {
           <span className="mini-title">{currentTrack.title}</span>
           <span className="mini-artist">
             {currentTrack.artist}
-            {playback.usingSynthFallback ? ' • Ambient Fallback' : ''}
+            {!playable
+              ? ' • Unavailable'
+              : playback.usingSynthFallback
+                ? ' • Ambient Preview'
+                : playback.duration > 0
+                  ? ` • ${formatTime(playback.currentTime)} / ${formatTime(playback.duration)}`
+                  : ''}
           </span>
         </div>
       </button>
@@ -38,9 +48,11 @@ export const MiniPlayer: React.FC = () => {
         id="mini-player-play"
         className="icon-btn"
         onClick={togglePlayPause}
-        aria-label={playback.isPlaying ? 'Pause' : 'Play'}
+        aria-label={!playable ? 'Track unavailable' : playback.isPlaying ? 'Pause' : 'Play'}
       >
-        {playback.isBuffering ? (
+        {!playable ? (
+          <AlertCircle size={20} color="var(--warn-text)" />
+        ) : playback.isBuffering ? (
           <Loader2 size={20} className="spin" />
         ) : playback.isPlaying ? (
           <Pause size={21} fill="currentColor" />

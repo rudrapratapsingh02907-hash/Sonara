@@ -50,6 +50,10 @@ export interface Translations {
   upNext: string;
   nowPlaying: string;
   emptyQueue: string;
+  unavailable: string;
+  licensedIndie: string;
+  artistUpload: string;
+  nowPlayingNav: string;
 }
 
 export const TRANSLATIONS: Record<LanguageCode, Translations> = {
@@ -96,13 +100,17 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
     adFreeBadge: 'Ad-Free Edition',
     home: 'Home',
     search: 'Search',
-    library: 'Your Library',
-    profile: 'Profile',
+    library: 'Library',
+    profile: 'Settings',
     darkMode: 'Dark',
     lightMode: 'Light',
     upNext: 'Up Next',
     nowPlaying: 'Now Playing',
     emptyQueue: 'Your queue is empty. Add songs to keep the vibe going.',
+    unavailable: 'Unavailable',
+    licensedIndie: 'Licensed Indie',
+    artistUpload: 'Artist Upload',
+    nowPlayingNav: 'Now Playing',
   },
   hi: {
     greetingMorning: 'Subah bakhair,',
@@ -148,11 +156,15 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
     home: 'Home',
     search: 'Search',
     library: 'Library',
-    profile: 'Profile',
+    profile: 'Settings',
     darkMode: 'Dark',
     lightMode: 'Light',
     upNext: 'Aage Aane Wale',
     nowPlaying: 'Abhi Baj Raha Hai',
     emptyQueue: 'Queue khaali hai. Koi gaana add karo vibe jaari rakhne ke liye.',
+    unavailable: 'Uplabdh Nahi',
+    licensedIndie: 'Licensed Indie',
+    artistUpload: 'Artist Upload',
+    nowPlayingNav: 'Now Playing',
   },
 };

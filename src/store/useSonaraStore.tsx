@@ -6,7 +6,8 @@ import { TRANSLATIONS, type Translations } from '../data/i18n';
 import { extractLocalAudioMeta } from '../services/id3Parser';
 import { onCanInstallChange, onSwUpdateAvailable } from '../services/pwaInstall';
 import { generateRegularMix } from '../services/tasteEngine';
-import { clearAllAudioBlobs, deleteAudioBlob, saveAudioBlob } from '../storage/db';
+import { computeFileSha256 } from '../repositories/local/indexedDbRepos';
+import { clearAllAudioBlobs, deleteAudioBlob, deleteCoverBlob, saveAudioBlob, saveCoverBlob } from '../storage/db';
 import { createDefaultUserData } from '../storage/migrations';
 import {
   clearPersistedData,
@@ -15,10 +16,14 @@ import {
   loadPersistedData,
   scheduleSavePersistedData,
 } from '../storage/persistence';
+import { isTrackPlayable, licenseFriendlyName } from '../utils/format';
 import type {
+  ArtistSubmission,
   AudioFallbackState,
   FeatureFlags,
   LanguageCode,
+  LicenseConsentRecord,
+  LicenseType,
   NotificationSettings,
   PersistedUserData,
   PlaybackSettings,
@@ -32,6 +37,31 @@ import type {
 } from '../types';
 
 export type ImportModalTab = 'playlist' | 'local' | 'importer';
+
+export interface ArtistUploadInput {
+  title: string;
+  artist: string;
+  album: string;
+  genre: string;
+  moods: string[];
+  year: number;
+  lyricsText?: string;
+  audioFile: File;
+  coverFile?: File | null;
+  licenseType: LicenseType;
+  legalOwnerName: string;
+  contactEmail: string;
+  profileOrWebsite?: string;
+  isrcOrUpc?: string;
+  ownershipNote?: string;
+  signature: string;
+  declarations: {
+    ownsOriginalRights: boolean;
+    noUnclearedSamples: boolean;
+    grantsStreamingPermission: boolean;
+    confirmsAccuracy: boolean;
+  };
+}
 
 interface PlaybackState {
   isPlaying: boolean;
@@ -73,6 +103,8 @@ interface SonaraContextValue {
   setActionTrack: (track: Track | null) => void;
   importModalTab: ImportModalTab | null;
   setImportModalTab: (tab: ImportModalTab | null) => void;
+  isArtistModalOpen: boolean;
+  setArtistModalOpen: (open: boolean) => void;
   isNameModalOpen: boolean;
   setNameModalOpen: (open: boolean) => void;
   settingsSubPage: string | null;
@@ -105,7 +137,7 @@ interface SonaraContextValue {
   clearQueue: () => void;
   saveQueueAsPlaylist: (name?: string) => void;
 
-  // Library & taste actions
+  // Library, uploads & artist submissions
   toggleLike: (trackId: string, trackHint?: Track) => void;
   isLiked: (trackId: string) => boolean;
   createPlaylist: (name: string, description?: string, trackIds?: string[], source?: Playlist['source']) => Playlist;
@@ -116,7 +148,12 @@ interface SonaraContextValue {
   saveRegularMixToLibrary: () => void;
   cacheExternalTrack: (track: Track) => void;
   uploadLocalFiles: (files: FileList | File[]) => Promise<number>;
+  attachLocalAudioToTrack: (trackId: string, file: File) => Promise<boolean>;
   deleteLocalTrack: (trackId: string) => Promise<void>;
+  submitArtistTrack: (input: ArtistUploadInput) => Promise<{ submission: ArtistSubmission; consent: LicenseConsentRecord }>;
+  approveArtistSubmission: (submissionId: string) => void;
+  rejectArtistSubmission: (submissionId: string, reason?: string) => void;
+  deleteArtistSubmission: (submissionId: string) => Promise<void>;
   importExternalPlaylist: (name: string, tracks: Track[]) => Playlist;
 
   // Settings actions
@@ -161,6 +198,7 @@ export const SonaraProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const [isQueueOpen, setQueueOpen] = useState(false);
   const [actionTrack, setActionTrack] = useState<Track | null>(null);
   const [importModalTab, setImportModalTab] = useState<ImportModalTab | null>(null);
+  const [isArtistModalOpen, setArtistModalOpen] = useState(false);
   const [isNameModalOpen, setNameModalOpen] = useState(false);
   const [settingsSubPage, setSettingsSubPage] = useState<string | null>(null);
 
@@ -186,14 +224,15 @@ export const SonaraProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     setToasts((prev) => prev.filter((t) => t.id !== id));
   }, []);
 
-  // Build unified track index (built-in + local uploads + cached online tracks)
+  // Build unified audio track index (built-in + approved licensed indie + local imports + cached online tracks)
   const allTracks = useMemo(() => {
     const map = new Map<string, Track>();
-    for (const tr of BUILTIN_TRACKS) map.set(tr.id, tr);
+    for (const tr of BUILTIN_TRACKS) map.set(tr.id, { ...tr, availability: tr.availability ?? 'available' });
+    for (const tr of data.licensedIndieTracks) map.set(tr.id, tr);
     for (const tr of data.localTracks) map.set(tr.id, tr);
     for (const tr of Object.values(data.externalTrackCache)) map.set(tr.id, tr);
     return Array.from(map.values());
-  }, [data.localTracks, data.externalTrackCache]);
+  }, [data.licensedIndieTracks, data.localTracks, data.externalTrackCache]);
 
   const trackMap = useMemo(() => {
     const m = new Map<string, Track>();
@@ -403,8 +442,15 @@ export const SonaraProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         return;
       }
 
-      const validQueue = state.queueTrackIds.filter((id) => trackMap.has(id));
-      if (validQueue.length === 0) return;
+      const validQueue = state.queueTrackIds.filter((id) => {
+        const tr = trackMap.get(id);
+        return tr ? isTrackPlayable(tr) : false;
+      });
+      if (validQueue.length === 0) {
+        audioController.pause();
+        pushToast('No playable tracks available in queue', 'warning');
+        return;
+      }
 
       let nextId: string | undefined;
       if (state.shuffle && validQueue.length > 1) {
@@ -442,7 +488,10 @@ export const SonaraProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       return;
     }
     const state = dataRef.current;
-    const validQueue = state.queueTrackIds.filter((id) => trackMap.has(id));
+    const validQueue = state.queueTrackIds.filter((id) => {
+      const tr = trackMap.get(id);
+      return tr ? isTrackPlayable(tr) : false;
+    });
     if (validQueue.length === 0) return;
     const idx = state.lastTrackId ? validQueue.indexOf(state.lastTrackId) : -1;
     const prevIdx = idx > 0 ? idx - 1 : validQueue.length - 1;
@@ -468,28 +517,34 @@ export const SonaraProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         });
         pushToast(
           startedFallback
-            ? `Stream unavailable — playing ambient preview for "${track.title}"`
-            : `Could not play "${track.title}"`,
+            ? `Stream unavailable — playing optional ambient soundscape`
+            : `Unavailable: "${track.title}"`,
           'warning',
-          'Next track',
+          'Next playable',
           () => playNextRef.current(false),
         );
       },
     });
   }, [pushToast]);
 
-  // Wire Media Session hardware/lockscreen handlers
+  // Wire Media Session hardware/lockscreen handlers for background audio playback
   useEffect(() => {
     if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return;
     try {
       navigator.mediaSession.setActionHandler('play', () => {
-        if (currentTrack && !playback.isPlaying) {
+        if (currentTrack && !playback.isPlaying && isTrackPlayable(currentTrack)) {
           void audioController.resume();
         }
       });
       navigator.mediaSession.setActionHandler('pause', () => audioController.pause());
+      navigator.mediaSession.setActionHandler('stop', () => audioController.stop());
       navigator.mediaSession.setActionHandler('nexttrack', () => playNext(false));
       navigator.mediaSession.setActionHandler('previoustrack', () => playPrev());
+      navigator.mediaSession.setActionHandler('seekto', (details) => {
+        if (typeof details.seekTime === 'number') {
+          audioController.seek(details.seekTime);
+        }
+      });
     } catch {
       // unsupported actions on some browsers
     }
@@ -498,11 +553,22 @@ export const SonaraProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   // Public playback API
   const playTrack = useCallback(
     (track: Track, queueOverride?: Track[], forceSynth = false) => {
+      if (!forceSynth && !isTrackPlayable(track)) {
+        const reason =
+          track.unavailableReason || 'Unavailable — no authorized audio file or stream linked yet.';
+        setFallbackState({
+          trackId: track.id,
+          trackTitle: track.title,
+          reason,
+          isUsingSynthFallback: false,
+        });
+        pushToast(`"${track.title}" is unavailable (no authorized audio)`, 'warning');
+        return;
+      }
       if (dataRef.current.lastTrackId === track.id && !queueOverride && !forceSynth) {
         if (audioController.isPlaying()) {
           audioController.pause();
         } else {
-          // If first load (not yet started), start fresh
           if (playback.currentTime === 0 && !playback.usingSynthFallback) {
             startTrackInternal(track);
           } else {
@@ -513,7 +579,7 @@ export const SonaraProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       }
       startTrackInternal(track, queueOverride, forceSynth);
     },
-    [playback.currentTime, playback.usingSynthFallback, startTrackInternal],
+    [playback.currentTime, playback.usingSynthFallback, pushToast, startTrackInternal],
   );
 
   const togglePlayPause = useCallback(() => {
@@ -819,6 +885,205 @@ export const SonaraProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     [pushToast],
   );
 
+  const attachLocalAudioToTrack = useCallback(
+    async (trackId: string, file: File): Promise<boolean> => {
+      try {
+        const meta = await extractLocalAudioMeta(file);
+        const blobKey = `blob-attach-${trackId}-${Date.now()}`;
+        await saveAudioBlob(blobKey, file);
+        setData((prev) => {
+          const existing = prev.externalTrackCache[trackId] ?? prev.localTracks.find((t) => t.id === trackId);
+          if (!existing) return prev;
+          const updated: Track = {
+            ...existing,
+            duration: meta.duration || existing.duration,
+            sourceType: 'local-file',
+            availability: 'available',
+            unavailableReason: undefined,
+            localBlobKey: blobKey,
+          };
+          const nextCache = { ...prev.externalTrackCache };
+          delete nextCache[trackId];
+          return {
+            ...prev,
+            externalTrackCache: nextCache,
+            localTracks: [updated, ...prev.localTracks.filter((t) => t.id !== trackId)],
+          };
+        });
+        pushToast('Local audio attached — track is now playable offline!', 'success');
+        return true;
+      } catch {
+        pushToast('Could not attach local audio file', 'error');
+        return false;
+      }
+    },
+    [pushToast],
+  );
+
+  const submitArtistTrack = useCallback(
+    async (input: ArtistUploadInput): Promise<{ submission: ArtistSubmission; consent: LicenseConsentRecord }> => {
+      const id = `sub-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+      const trackId = `indie-${id}`;
+      const consentId = `consent-${id}`;
+      const audioBlobKey = `blob-${trackId}`;
+      const coverBlobKey = input.coverFile ? `cover-${trackId}` : undefined;
+
+      const [meta, sha256] = await Promise.all([
+        extractLocalAudioMeta(input.audioFile),
+        computeFileSha256(input.audioFile),
+      ]);
+
+      await saveAudioBlob(audioBlobKey, input.audioFile);
+      let artworkUrl = '/assets/cover-chill-vibes.webp';
+      if (input.coverFile && coverBlobKey) {
+        await saveCoverBlob(coverBlobKey, input.coverFile);
+        artworkUrl = await new Promise<string>((resolve) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : '/assets/cover-chill-vibes.webp');
+          reader.onerror = () => resolve('/assets/cover-chill-vibes.webp');
+          reader.readAsDataURL(input.coverFile as File);
+        });
+      }
+
+      const consent: LicenseConsentRecord = {
+        id: consentId,
+        submissionId: id,
+        consentVersion: '1.0',
+        licenseType: input.licenseType,
+        legalOwnerName: input.legalOwnerName.trim(),
+        stageName: input.artist.trim(),
+        contactEmail: input.contactEmail.trim(),
+        profileOrWebsite: input.profileOrWebsite?.trim() || undefined,
+        isrcOrUpc: input.isrcOrUpc?.trim() || undefined,
+        ownershipNote: input.ownershipNote?.trim() || undefined,
+        audioSha256: sha256,
+        audioFileName: input.audioFile.name,
+        audioMimeType: input.audioFile.type || 'audio/mpeg',
+        audioSizeBytes: input.audioFile.size,
+        declarations: { ...input.declarations },
+        signature: input.signature.trim(),
+        signedAtIso: new Date().toISOString(),
+      };
+
+      const submission: ArtistSubmission = {
+        id,
+        trackId,
+        title: input.title.trim() || meta.title,
+        artist: input.artist.trim() || meta.artist,
+        album: input.album.trim() || 'Independent Release',
+        duration: meta.duration,
+        genre: input.genre || 'Indie',
+        moods: input.moods.length > 0 ? input.moods : ['Chill'],
+        year: input.year || new Date().getFullYear(),
+        lyricsText: input.lyricsText?.trim() || undefined,
+        audioBlobKey,
+        coverBlobKey,
+        artworkFallback: artworkUrl.startsWith('data:') ? '/assets/cover-chill-vibes.webp' : artworkUrl,
+        accentHex: '#10b981',
+        licenseType: input.licenseType,
+        consentRecordId: consentId,
+        status: 'pending_review',
+        submittedAt: Date.now(),
+      };
+
+      setData((prev) => ({
+        ...prev,
+        artistSubmissions: [submission, ...prev.artistSubmissions],
+        consentRecords: [consent, ...prev.consentRecords],
+      }));
+      pushToast(`Submitted "${submission.title}" for local review`, 'success');
+      return { submission, consent };
+    },
+    [pushToast],
+  );
+
+  const approveArtistSubmission = useCallback(
+    (submissionId: string) => {
+      const sub = dataRef.current.artistSubmissions.find((s) => s.id === submissionId);
+      if (!sub) return;
+      const lines = sub.lyricsText
+        ? sub.lyricsText
+            .split(/\r?\n/)
+            .map((text, idx) => ({ time: idx * 14, text: text.trim() }))
+            .filter((l) => l.text.length > 0)
+        : undefined;
+
+      const track: Track = {
+        id: sub.trackId,
+        title: sub.title,
+        artist: sub.artist,
+        album: sub.album,
+        duration: sub.duration,
+        artwork: sub.artworkFallback,
+        accentHex: sub.accentHex,
+        moods: sub.moods,
+        genres: [sub.genre],
+        kind: 'song',
+        sourceType: 'licensed-indie',
+        availability: 'available',
+        licenseLabel: licenseFriendlyName(sub.licenseType),
+        submissionId: sub.id,
+        localBlobKey: sub.audioBlobKey,
+        coverBlobKey: sub.coverBlobKey,
+        lyrics: lines,
+        year: sub.year,
+        addedAt: Date.now(),
+      };
+
+      setData((prev) => ({
+        ...prev,
+        artistSubmissions: prev.artistSubmissions.map((s) =>
+          s.id === submissionId
+            ? { ...s, status: 'approved_local', reviewNote: 'Approved locally (prototype)', reviewedAt: Date.now() }
+            : s,
+        ),
+        licensedIndieTracks: [track, ...prev.licensedIndieTracks.filter((t) => t.id !== track.id)],
+      }));
+      pushToast(`Approved "${sub.title}" — now playable as Licensed Indie!`, 'success');
+    },
+    [pushToast],
+  );
+
+  const rejectArtistSubmission = useCallback(
+    (submissionId: string, reason = 'Ownership or license proof incomplete.') => {
+      const sub = dataRef.current.artistSubmissions.find((s) => s.id === submissionId);
+      if (!sub) return;
+      setData((prev) => ({
+        ...prev,
+        artistSubmissions: prev.artistSubmissions.map((s) =>
+          s.id === submissionId ? { ...s, status: 'rejected', reviewNote: reason, reviewedAt: Date.now() } : s,
+        ),
+        licensedIndieTracks: prev.licensedIndieTracks.filter((t) => t.id !== sub.trackId),
+      }));
+      pushToast(`Marked "${sub.title}" as rejected`, 'info');
+    },
+    [pushToast],
+  );
+
+  const deleteArtistSubmission = useCallback(
+    async (submissionId: string) => {
+      const sub = dataRef.current.artistSubmissions.find((s) => s.id === submissionId);
+      if (sub) {
+        await deleteAudioBlob(sub.audioBlobKey);
+        if (sub.coverBlobKey) await deleteCoverBlob(sub.coverBlobKey);
+      }
+      setData((prev) => ({
+        ...prev,
+        artistSubmissions: prev.artistSubmissions.filter((s) => s.id !== submissionId),
+        consentRecords: sub
+          ? prev.consentRecords.filter((c) => c.id !== sub.consentRecordId)
+          : prev.consentRecords,
+        licensedIndieTracks: sub
+          ? prev.licensedIndieTracks.filter((t) => t.id !== sub.trackId)
+          : prev.licensedIndieTracks,
+        queueTrackIds: sub ? prev.queueTrackIds.filter((id) => id !== sub.trackId) : prev.queueTrackIds,
+        likedTrackIds: sub ? prev.likedTrackIds.filter((id) => id !== sub.trackId) : prev.likedTrackIds,
+      }));
+      pushToast('Deleted artist submission from local storage', 'info');
+    },
+    [pushToast],
+  );
+
   const importExternalPlaylist = useCallback(
     (name: string, tracks: Track[]): Playlist => {
       setData((prev) => {
@@ -1005,6 +1270,7 @@ export const SonaraProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         playPrev();
       } else if (e.key === 'Escape') {
         if (isNameModalOpen) setNameModalOpen(false);
+        else if (isArtistModalOpen) setArtistModalOpen(false);
         else if (actionTrack) setActionTrack(null);
         else if (importModalTab) setImportModalTab(null);
         else if (isQueueOpen) setQueueOpen(false);
@@ -1013,7 +1279,7 @@ export const SonaraProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [actionTrack, importModalTab, isFullPlayerOpen, isNameModalOpen, isQueueOpen, playNext, playPrev, togglePlayPause]);
+  }, [actionTrack, importModalTab, isArtistModalOpen, isFullPlayerOpen, isNameModalOpen, isQueueOpen, playNext, playPrev, togglePlayPause]);
 
   const value: SonaraContextValue = {
     data,
@@ -1042,6 +1308,8 @@ export const SonaraProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     setActionTrack,
     importModalTab,
     setImportModalTab,
+    isArtistModalOpen,
+    setArtistModalOpen,
     isNameModalOpen,
     setNameModalOpen,
     settingsSubPage,
@@ -1077,7 +1345,12 @@ export const SonaraProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     saveRegularMixToLibrary,
     cacheExternalTrack,
     uploadLocalFiles,
+    attachLocalAudioToTrack,
     deleteLocalTrack,
+    submitArtistTrack,
+    approveArtistSubmission,
+    rejectArtistSubmission,
+    deleteArtistSubmission,
     importExternalPlaylist,
     setTheme,
     toggleTheme,

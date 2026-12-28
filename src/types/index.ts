@@ -1,16 +1,74 @@
 export type ThemeMode = 'dark' | 'light';
 export type LanguageCode = 'en' | 'hi';
-export type ScreenName = 'home' | 'search' | 'library' | 'playlist' | 'settings';
+export type ScreenName = 'home' | 'search' | 'library' | 'playlists' | 'playlist' | 'settings';
 export type CategoryChip = 'playlists' | 'artists' | 'albums' | 'podcasts';
 export type RepeatMode = 'off' | 'all' | 'one';
 
 export type TrackSourceType =
   | 'builtin-synth'   // Instant offline Web Audio musical synth engine
-  | 'online-itunes'   // Open iTunes Search API CORS-friendly preview
-  | 'online-audius'   // Open Audius Discovery API full stream
-  | 'local-file'      // User uploaded audio stored in IndexedDB
-  | 'external-url'    // Direct CORS-allowed audio URL
-  | 'metadata-only';  // Imported tracklist metadata without stream yet (plays fallback)
+  | 'licensed-indie'  // Approved independent artist upload with ownership & license consent
+  | 'online-audius'   // Open Audius Discovery API full-length stream
+  | 'local-file'      // User-imported personal audio stored in IndexedDB
+  | 'external-url'    // Direct CORS-allowed authorized audio URL
+  | 'online-itunes'   // Open iTunes Search API 30s preview (opt-in only)
+  | 'metadata-only';  // Imported metadata without authorized playable audio source
+
+export type TrackAvailability = 'available' | 'preview' | 'unavailable';
+
+export type LicenseType =
+  | 'non-exclusive-streaming'
+  | 'cc-by-4.0'
+  | 'cc-by-nc-4.0';
+
+export type SubmissionStatus = 'pending_review' | 'approved_local' | 'rejected';
+
+export interface LicenseConsentRecord {
+  id: string;
+  submissionId: string;
+  consentVersion: string;
+  licenseType: LicenseType;
+  legalOwnerName: string;
+  stageName: string;
+  contactEmail: string;
+  profileOrWebsite?: string;
+  isrcOrUpc?: string;
+  ownershipNote?: string;
+  audioSha256: string;
+  audioFileName: string;
+  audioMimeType: string;
+  audioSizeBytes: number;
+  declarations: {
+    ownsOriginalRights: boolean;
+    noUnclearedSamples: boolean;
+    grantsStreamingPermission: boolean;
+    confirmsAccuracy: boolean;
+  };
+  signature: string;
+  signedAtIso: string;
+}
+
+export interface ArtistSubmission {
+  id: string;
+  trackId: string;
+  title: string;
+  artist: string;
+  album: string;
+  duration: number;
+  genre: string;
+  moods: string[];
+  year: number;
+  lyricsText?: string;
+  audioBlobKey: string;
+  coverBlobKey?: string;
+  artworkFallback: string;
+  accentHex: string;
+  licenseType: LicenseType;
+  consentRecordId: string;
+  status: SubmissionStatus;
+  reviewNote?: string;
+  submittedAt: number;
+  reviewedAt?: number;
+}
 
 export interface SynthPreset {
   bpm: number;
@@ -40,6 +98,11 @@ export interface Track {
   genres: string[];
   kind: 'song' | 'podcast';
   sourceType: TrackSourceType;
+  availability?: TrackAvailability;
+  unavailableReason?: string;
+  licenseLabel?: string;
+  submissionId?: string;
+  coverBlobKey?: string;
   streamUrl?: string;
   localBlobKey?: string;
   synthPreset?: SynthPreset;
@@ -110,6 +173,7 @@ export interface FeatureFlags {
   enableVisualizer: boolean;
   enablePlaylistImporter: boolean;
   enableLocalAudioUpload: boolean;
+  enableArtistSubmissions: boolean;
   enableInstallPrompt: boolean;
 }
 
@@ -122,6 +186,9 @@ export interface PersistedUserData {
   likedTrackIds: string[];
   userPlaylists: Playlist[];
   localTracks: Track[];
+  licensedIndieTracks: Track[];
+  artistSubmissions: ArtistSubmission[];
+  consentRecords: LicenseConsentRecord[];
   externalTrackCache: Record<string, Track>;
   recentTrackIds: string[];
   recentPlaylistIds: string[];

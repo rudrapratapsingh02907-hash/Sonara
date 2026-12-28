@@ -91,7 +91,7 @@ export const PlaylistDetailScreen: React.FC = () => {
         <div className="detail-creator">by {playlist.creator}</div>
         <div className="detail-stats">
           {playlist.likesLabel ? `${playlist.likesLabel} • ` : ''}
-          {tracks.length} tracks • {totalDur}
+          {tracks.length} {tracks.length === 1 ? 'track' : 'tracks'} • {totalDur}
         </div>
         {playlist.description && <p className="detail-desc">{playlist.description}</p>}
 

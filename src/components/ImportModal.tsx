@@ -7,6 +7,7 @@ export const ImportModal: React.FC = () => {
   const {
     importModalTab,
     setImportModalTab,
+    setArtistModalOpen,
     createPlaylist,
     uploadLocalFiles,
     importExternalPlaylist,
@@ -167,14 +168,26 @@ export const ImportModal: React.FC = () => {
                 Stored privately on your device inside SONARA. Zero upload to any server.
               </span>
             </div>
-            <input
-              ref={fileRef}
-              type="file"
-              accept="audio/*,.mp3,.m4a,.wav,.ogg,.flac,.aac"
-              multiple
-              hidden
-              onChange={(e) => void handleFiles(e.target.files)}
-            />
+              <input
+                ref={fileRef}
+                type="file"
+                accept="audio/*,.mp3,.m4a,.wav,.ogg,.flac,.aac"
+                multiple
+                hidden
+                onChange={(e) => void handleFiles(e.target.files)}
+              />
+              {data.featureFlags.enableArtistSubmissions && (
+                <button
+                  type="button"
+                  className="pill-btn"
+                  onClick={() => {
+                    close();
+                    setArtistModalOpen(true);
+                  }}
+                >
+                  Submit as Independent Artist (with License Consent)
+                </button>
+              )}
           </div>
         )}
 
@@ -182,13 +195,21 @@ export const ImportModal: React.FC = () => {
           <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
             <p style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', lineHeight: 1.45 }}>
               Paste a tracklist copied from Spotify, Apple Music, or CSV (e.g.{' '}
-              <code>Title - Artist</code> per line). We organize the metadata and optionally match open playable previews.
+              <code>Title - Artist</code> per line). Unmatched songs are honestly marked <strong>Unavailable</strong> —
+              never extracted from YouTube.
             </p>
 
-            {parsed.detectedPlatformUrl && (
+            {parsed.detectedPlatformUrl === 'youtube' && (
+              <div className="fallback-banner" style={{ background: 'var(--danger-bg)', color: 'var(--danger-text)' }}>
+                SONARA is an audio-only music app. YouTube URLs cannot be imported, extracted, downloaded, or embedded.
+                Use local authorized audio files, Audius open streams, or independent artist uploads instead.
+              </div>
+            )}
+
+            {(parsed.detectedPlatformUrl === 'spotify' || parsed.detectedPlatformUrl === 'apple') && (
               <div className="fallback-banner">
                 Detected a {parsed.detectedPlatformUrl === 'spotify' ? 'Spotify' : 'Apple Music'} link. Direct DRM scraping
-                is blocked by browsers — paste the copied song lines below to import cleanly!
+                is blocked — paste the copied song lines below to organize metadata cleanly!
               </div>
             )}
 

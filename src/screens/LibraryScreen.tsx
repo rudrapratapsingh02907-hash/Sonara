@@ -3,6 +3,7 @@ import {
   FileAudio,
   Heart,
   Link2,
+  Mic2,
   MoreVertical,
   Plus,
   Search,
@@ -23,6 +24,7 @@ export const LibraryScreen: React.FC = () => {
     regularMixPlaylist,
     navigate,
     setImportModalTab,
+    setArtistModalOpen,
     playTrack,
     deletePlaylist,
   } = useSonara();
@@ -60,6 +62,7 @@ export const LibraryScreen: React.FC = () => {
   }, [allTracks]);
 
   const podcasts = useMemo(() => allTracks.filter((tr) => tr.kind === 'podcast'), [allTracks]);
+  const pendingCount = data.artistSubmissions.filter((s) => s.status === 'pending_review').length;
 
   return (
     <div className="screen-container">
@@ -85,12 +88,23 @@ export const LibraryScreen: React.FC = () => {
         </div>
       </div>
 
-      {/* Quick Action Pills for Local Audio & Spotify/Apple Importer */}
+      {/* Quick Action Pills for Local Audio, Artist Upload & Tracklist Importer */}
       <div className="chips-row no-scrollbar" style={{ marginBottom: 12 }}>
         {data.featureFlags.enableLocalAudioUpload && (
           <button className="chip" onClick={() => setImportModalTab('local')}>
             <FileAudio size={13} style={{ marginRight: 5, verticalAlign: -2 }} />
-            Upload Audio
+            Import Audio
+          </button>
+        )}
+        {data.featureFlags.enableArtistSubmissions && (
+          <button
+            id="library-artist-upload-btn"
+            className="chip"
+            onClick={() => setArtistModalOpen(true)}
+          >
+            <Mic2 size={13} style={{ marginRight: 5, verticalAlign: -2 }} />
+            {t.artistUpload}
+            {pendingCount > 0 ? ` (${pendingCount})` : ''}
           </button>
         )}
         {data.featureFlags.enablePlaylistImporter && (
@@ -162,7 +176,7 @@ export const LibraryScreen: React.FC = () => {
                 <div className="library-meta">
                   <span className="library-title">{pl.name}</span>
                   <span className="library-sub">
-                    {pl.trackIds.length} songs • {pl.source === 'imported' ? 'Imported' : pl.source === 'mix' ? 'Saved Mix' : 'Playlist'}
+                    {pl.trackIds.length} {pl.trackIds.length === 1 ? 'song' : 'songs'} • {pl.source === 'imported' ? 'Imported' : pl.source === 'mix' ? 'Saved Mix' : 'Playlist'}
                   </span>
                 </div>
               </button>
@@ -193,6 +207,18 @@ export const LibraryScreen: React.FC = () => {
               </div>
             </button>
           ))}
+
+          {/* Licensed Independent Artist releases */}
+          {data.licensedIndieTracks.length > 0 && (
+            <div style={{ marginTop: 14 }}>
+              <h2 className="section-title" style={{ marginBottom: 8 }}>{t.licensedIndie}</h2>
+              <div className="track-list">
+                {data.licensedIndieTracks.map((tr) => (
+                  <TrackRow key={tr.id} track={tr} queueContext={data.licensedIndieTracks} showSource />
+                ))}
+              </div>
+            </div>
+          )}
 
           {/* Device Local Audio section */}
           {data.localTracks.length > 0 && (

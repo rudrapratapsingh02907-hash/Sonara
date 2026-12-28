@@ -1,8 +1,11 @@
 import React from 'react';
 import {
+  Disc3,
   Download,
   Home,
   Library,
+  ListMusic,
+  Mic2,
   Moon,
   Plus,
   Search,
@@ -10,6 +13,7 @@ import {
   Sun,
 } from 'lucide-react';
 import { ActionSheet } from './components/ActionSheet';
+import { ArtistUploadModal } from './components/ArtistUploadModal';
 import { BottomNav } from './components/BottomNav';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { ImportModal } from './components/ImportModal';
@@ -22,6 +26,7 @@ import { FullPlayerScreen } from './screens/FullPlayerScreen';
 import { HomeScreen } from './screens/HomeScreen';
 import { LibraryScreen } from './screens/LibraryScreen';
 import { PlaylistDetailScreen } from './screens/PlaylistDetailScreen';
+import { PlaylistsScreen } from './screens/PlaylistsScreen';
 import { QueueScreen } from './screens/QueueScreen';
 import { SearchScreen } from './screens/SearchScreen';
 import { SettingsScreen } from './screens/SettingsScreen';
@@ -38,8 +43,10 @@ const SonaraShell: React.FC = () => {
     activeScreen,
     navigate,
     isFullPlayerOpen,
+    setFullPlayerOpen,
     isQueueOpen,
     setImportModalTab,
+    setArtistModalOpen,
     toggleTheme,
     canInstall,
     pushToast,
@@ -57,6 +64,12 @@ const SonaraShell: React.FC = () => {
         return (
           <ErrorBoundary label="Library error">
             <LibraryScreen />
+          </ErrorBoundary>
+        );
+      case 'playlists':
+        return (
+          <ErrorBoundary label="Playlists error">
+            <PlaylistsScreen />
           </ErrorBoundary>
         );
       case 'playlist':
@@ -105,11 +118,25 @@ const SonaraShell: React.FC = () => {
             <span>{t.search}</span>
           </button>
           <button
-            className={`sidebar-link ${activeScreen === 'library' || activeScreen === 'playlist' ? 'active' : ''}`}
+            className={`sidebar-link ${activeScreen === 'library' ? 'active' : ''}`}
             onClick={() => navigate('library')}
           >
             <Library size={19} />
             <span>{t.library}</span>
+          </button>
+          <button
+            className={`sidebar-link ${activeScreen === 'playlists' || activeScreen === 'playlist' ? 'active' : ''}`}
+            onClick={() => navigate('playlists')}
+          >
+            <ListMusic size={19} />
+            <span>{t.playlists}</span>
+          </button>
+          <button
+            className={`sidebar-link ${isFullPlayerOpen ? 'active' : ''}`}
+            onClick={() => setFullPlayerOpen(true)}
+          >
+            <Disc3 size={19} />
+            <span>{t.nowPlayingNav}</span>
           </button>
           <button
             className={`sidebar-link ${activeScreen === 'settings' ? 'active' : ''}`}
@@ -126,6 +153,16 @@ const SonaraShell: React.FC = () => {
             <Plus size={19} color="var(--song-accent)" />
             <span>Add / Import</span>
           </button>
+          {data.featureFlags.enableArtistSubmissions && (
+            <button
+              className="sidebar-link"
+              style={{ color: 'var(--text-secondary)' }}
+              onClick={() => setArtistModalOpen(true)}
+            >
+              <Mic2 size={18} color="var(--song-accent)" />
+              <span>{t.artistUpload}</span>
+            </button>
+          )}
         </nav>
 
         <div className="sidebar-footer">
@@ -145,7 +182,7 @@ const SonaraShell: React.FC = () => {
             </button>
           )}
           <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', padding: '2px 10px' }}>
-            SONARA v{APP_VERSION} • Ad-Free
+            SONARA v{APP_VERSION} • Audio-Only
           </div>
         </div>
       </aside>
@@ -174,6 +211,7 @@ const SonaraShell: React.FC = () => {
 
       <ActionSheet />
       <ImportModal />
+      <ArtistUploadModal />
       <NamePromptModal />
       <ToastHost />
 

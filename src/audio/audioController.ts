@@ -43,7 +43,7 @@ class AudioPlaybackController {
   private isBuffering = false;
   private usingSynthFallback = false;
   private volume = 0.85;
-  private fallbackToAmbient = true;
+  private fallbackToAmbient = false;
 
   constructor() {
     this.htmlAudio = new Audio();
@@ -54,6 +54,7 @@ class AudioPlaybackController {
     this.htmlAudio.addEventListener('playing', () => {
       this.clearBufferTimeout();
       this.isBuffering = false;
+      this.updateMediaPositionState();
       this.emitSnapshot();
     });
     this.htmlAudio.addEventListener('waiting', () => {
@@ -65,6 +66,7 @@ class AudioPlaybackController {
     this.htmlAudio.addEventListener('canplay', () => {
       this.clearBufferTimeout();
       this.isBuffering = false;
+      this.updateMediaPositionState();
       this.emitSnapshot();
     });
     this.htmlAudio.addEventListener('timeupdate', () => {
@@ -79,7 +81,10 @@ class AudioPlaybackController {
     });
     this.htmlAudio.addEventListener('error', () => {
       if (this.activeMode === 'html' && this.activeTrack) {
-        this.handleHtmlFailure(this.activeTrack, 'This audio stream is unavailable, blocked, or DRM-protected in your browser.');
+        this.handleHtmlFailure(
+          this.activeTrack,
+          'This audio stream is unavailable, blocked, or not authorized for direct playback.',
+        );
       }
     });
 
@@ -123,28 +128,39 @@ class AudioPlaybackController {
     this.isBuffering = false;
     this.updateMediaSession(track);
 
-    if (forceSynth || track.sourceType === 'builtin-synth') {
+    if (forceSynth) {
       this.activeMode = 'synth';
+      this.usingSynthFallback = track.sourceType !== 'builtin-synth';
       this.synth.setVolume(this.volume);
-      this.synth.start(track.synthPreset ?? DEFAULT_FALLBACK_PRESET, startOffset, track.duration);
+      this.synth.start(track.synthPreset ?? DEFAULT_FALLBACK_PRESET, startOffset, Math.max(60, track.duration || 120));
+      this.updateMediaPositionState();
       this.emitSnapshot();
       return;
     }
 
-    if (track.sourceType === 'metadata-only') {
+    if (track.availability === 'unavailable' || track.sourceType === 'metadata-only') {
       this.handleHtmlFailure(
         track,
-        'Imported metadata only — no playable stream matched yet. Play built-in ambient preview or try another track.',
+        track.unavailableReason || 'Unavailable — no authorized audio file or stream is linked to this track.',
       );
       return;
     }
 
-    if (track.sourceType === 'local-file' && track.localBlobKey) {
+    if (track.sourceType === 'builtin-synth') {
+      this.activeMode = 'synth';
+      this.synth.setVolume(this.volume);
+      this.synth.start(track.synthPreset ?? DEFAULT_FALLBACK_PRESET, startOffset, track.duration);
+      this.updateMediaPositionState();
+      this.emitSnapshot();
+      return;
+    }
+
+    if ((track.sourceType === 'local-file' || track.sourceType === 'licensed-indie') && track.localBlobKey) {
       this.isBuffering = true;
       this.emitSnapshot();
       const blob = await getAudioBlob(track.localBlobKey);
       if (!blob) {
-        this.handleHtmlFailure(track, 'Local audio file was removed from device storage.');
+        this.handleHtmlFailure(track, 'Audio file is missing from local IndexedDB storage. Re-import it to play.');
         return;
       }
       const url = URL.createObjectURL(blob);
@@ -170,25 +186,34 @@ class AudioPlaybackController {
       return;
     }
 
-    this.handleHtmlFailure(track, 'No playable audio source is available for this track.');
+    this.handleHtmlFailure(track, 'No authorized audio source is available for this track.');
   }
 
   public async resume(): Promise<void> {
     if (!this.activeTrack) return;
+    if (this.activeTrack.availability === 'unavailable' && !this.usingSynthFallback) {
+      this.handleHtmlFailure(
+        this.activeTrack,
+        this.activeTrack.unavailableReason || 'This track has no playable audio source.',
+      );
+      return;
+    }
     if (this.activeMode === 'synth') {
       this.synth.start(
         this.activeTrack.synthPreset ?? DEFAULT_FALLBACK_PRESET,
         this.synth.getCurrentTime(),
         this.activeTrack.duration,
       );
+      this.updateMediaPositionState();
       this.emitSnapshot();
       return;
     }
     try {
       await this.htmlAudio.play();
+      this.updateMediaPositionState();
       this.emitSnapshot();
     } catch {
-      this.handleHtmlFailure(this.activeTrack, 'Playback blocked by browser autoplay or stream error.');
+      this.handleHtmlFailure(this.activeTrack, 'Playback blocked by browser autoplay policy or stream error.');
     }
   }
 
@@ -200,6 +225,13 @@ class AudioPlaybackController {
     } else {
       this.htmlAudio.pause();
     }
+    this.updateMediaPositionState();
+    this.emitSnapshot();
+  }
+
+  public stop(): void {
+    this.stopCurrent();
+    this.isBuffering = false;
     this.emitSnapshot();
   }
 
@@ -210,6 +242,7 @@ class AudioPlaybackController {
     } else if (!Number.isNaN(this.htmlAudio.duration) && Number.isFinite(this.htmlAudio.duration)) {
       this.htmlAudio.currentTime = Math.max(0, Math.min(seconds, this.htmlAudio.duration));
     }
+    this.updateMediaPositionState();
     this.emitSnapshot();
   }
 
@@ -235,11 +268,12 @@ class AudioPlaybackController {
       await this.htmlAudio.play();
       this.clearBufferTimeout();
       this.isBuffering = false;
+      this.updateMediaPositionState();
       this.emitSnapshot();
     } catch (err) {
       const msg = err instanceof Error ? err.message : '';
       if (msg.toLowerCase().includes('abort')) return;
-      this.handleHtmlFailure(track, 'Stream could not start (CORS, network, or DRM restriction).');
+      this.handleHtmlFailure(track, 'Stream could not start (network, CORS, or authorization error).');
     }
   }
 
@@ -247,6 +281,7 @@ class AudioPlaybackController {
     this.clearBufferTimeout();
     this.isBuffering = false;
     this.htmlAudio.pause();
+    this.synth.stop();
 
     if (this.fallbackToAmbient) {
       this.activeMode = 'synth';
@@ -255,6 +290,7 @@ class AudioPlaybackController {
       this.synth.start(track.synthPreset ?? DEFAULT_FALLBACK_PRESET, 0, Math.max(60, track.duration || 120));
       this.callbacks?.onStreamError(track, reason, true);
     } else {
+      this.usingSynthFallback = false;
       this.callbacks?.onStreamError(track, reason, false);
     }
     this.emitSnapshot();
@@ -317,6 +353,24 @@ class AudioPlaybackController {
       });
     } catch {
       // ignore unsupported MediaMetadata format
+    }
+  }
+
+  private updateMediaPositionState(): void {
+    if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return;
+    if (typeof navigator.mediaSession.setPositionState !== 'function') return;
+    try {
+      const duration = this.getDuration();
+      const position = Math.min(this.getCurrentTime(), Math.max(0, duration));
+      if (Number.isFinite(duration) && duration > 0 && Number.isFinite(position)) {
+        navigator.mediaSession.setPositionState({
+          duration,
+          position,
+          playbackRate: 1,
+        });
+      }
+    } catch {
+      // ignore unsupported MediaSession position state
     }
   }
 }

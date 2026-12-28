@@ -84,7 +84,9 @@ export const FullPlayerScreen: React.FC = () => {
               {t.nowPlaying}
             </span>
             <span className="source-badge">
-              {playback.usingSynthFallback ? 'Ambient Fallback' : sourceLabel(currentTrack.sourceType)}
+              {playback.usingSynthFallback
+                ? 'Ambient Preview'
+                : sourceLabel(currentTrack.sourceType, currentTrack.availability)}
             </span>
           </div>
           <button

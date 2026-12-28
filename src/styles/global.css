@@ -105,7 +105,7 @@ img {
   overflow-x: hidden;
   -webkit-overflow-scrolling: touch;
   padding-top: var(--safe-top);
-  padding-bottom: calc(var(--nav-height) + var(--mini-height) + var(--safe-bottom) + 48px);
+  padding-bottom: calc(var(--nav-height) + var(--mini-height) + var(--safe-bottom) + 64px);
 }
 
 .screen-container {
@@ -416,7 +416,7 @@ img {
     border-top: 1px solid var(--border-subtle);
   }
   .main-viewport {
-    padding-bottom: calc(var(--mini-height) + 40px);
+    padding-bottom: calc(var(--mini-height) + 64px);
   }
   .screen-container {
     padding: 28px 34px 32px;

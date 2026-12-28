@@ -9,6 +9,7 @@ export const DEFAULT_FEATURE_FLAGS: FeatureFlags = {
   enableVisualizer: true,
   enablePlaylistImporter: true,
   enableLocalAudioUpload: true,
+  enableArtistSubmissions: true,
   enableInstallPrompt: true,
 };
 
@@ -20,27 +21,27 @@ export const FEATURE_FLAG_META: Array<{
   {
     key: 'enableOnlineSearch',
     label: 'Open Catalog Search',
-    description: 'Fetch CORS-allowed previews & artwork from public music APIs.',
+    description: 'Fetch CORS-allowed full streams & optional previews from free public audio APIs.',
   },
   {
     key: 'enableAudiusProvider',
     label: 'Audius Open Streams',
-    description: 'Include full-length royalty-free/indie tracks from Audius.',
+    description: 'Include full-length royalty-free/indie audio tracks from Audius.',
   },
   {
     key: 'enableSynthOfflineEngine',
     label: 'Offline Synth Engine',
-    description: 'Play built-in tracks & ambient fallbacks with zero network usage.',
+    description: 'Play built-in SONARA audio tracks with zero network usage.',
   },
   {
     key: 'enableDynamicAccent',
     label: 'Dynamic Song Accent',
-    description: 'Subtly shift ambient tint & glow based on the current cover art.',
+    description: 'Subtly shift ambient tint & glow based on the current album artwork.',
   },
   {
     key: 'enableLyricsPanel',
     label: 'Synced Lyrics Panel',
-    description: 'Show time-synced verse panel inside the Full Player.',
+    description: 'Show time-synced verse panel inside Now Playing.',
   },
   {
     key: 'enableVisualizer',
@@ -50,12 +51,17 @@ export const FEATURE_FLAG_META: Array<{
   {
     key: 'enablePlaylistImporter',
     label: 'Playlist Importer',
-    description: 'Paste tracklists from Spotify / Apple Music to build playlists.',
+    description: 'Paste text tracklists from Spotify / Apple Music (no YouTube extraction).',
   },
   {
     key: 'enableLocalAudioUpload',
     label: 'Local Audio Library',
-    description: 'Upload and persist device MP3/WAV/M4A files in IndexedDB.',
+    description: 'Import and persist personal MP3/WAV/M4A files in IndexedDB.',
+  },
+  {
+    key: 'enableArtistSubmissions',
+    label: 'Artist Upload Prototype',
+    description: 'Submit independent audio locally with ownership & licensing consent.',
   },
   {
     key: 'enableInstallPrompt',

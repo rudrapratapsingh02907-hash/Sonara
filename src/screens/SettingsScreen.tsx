@@ -177,7 +177,7 @@ export const SettingsScreen: React.FC = () => {
               },
               {
                 label: 'Ambient Synth Fallback',
-                sub: 'Prevent dead silence if an external stream is DRM-blocked.',
+                sub: 'Off by default so unavailable tracks are shown honestly. Turn on for optional ambient playback.',
                 val: data.playbackSettings.fallbackToAmbient,
                 toggle: () => updatePlaybackSettings({ fallbackToAmbient: !data.playbackSettings.fallbackToAmbient }),
               },
