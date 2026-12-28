@@ -35,6 +35,117 @@ async function fetchWithTimeout(url: string, timeoutMs: number, signal?: AbortSi
   }
 }
 
+interface AudiusTrack {
+  id: string;
+  title?: string;
+  duration?: number;
+  genre?: string;
+  mood?: string;
+  artwork?: { '480x480'?: string; '150x150'?: string; '1000x1000'?: string };
+  user?: { name?: string };
+}
+
+const FALLBACK_AUDIUS_HOSTS = [
+  'https://discoveryprovider.audius.co',
+  'https://discoveryprovider2.audius.co',
+  'https://audius-discovery-1.cultur3stake.com',
+];
+
+let cachedAudiusHost: string | null = null;
+
+async function getAudiusHosts(signal?: AbortSignal): Promise<string[]> {
+  if (cachedAudiusHost) {
+    return [cachedAudiusHost, ...FALLBACK_AUDIUS_HOSTS.filter((h) => h !== cachedAudiusHost)];
+  }
+  try {
+    const res = await fetchWithTimeout('https://api.audius.co', 4500, signal);
+    if (res.ok) {
+      const json = (await res.json()) as { data?: string[] };
+      const discovered = (json.data ?? []).filter((h) => typeof h === 'string' && h.startsWith('https://')).slice(0, 3);
+      if (discovered.length > 0) {
+        cachedAudiusHost = discovered[0];
+        return [...discovered, ...FALLBACK_AUDIUS_HOSTS];
+      }
+    }
+  } catch {
+    // fall back to known healthy hosts
+  }
+  return FALLBACK_AUDIUS_HOSTS;
+}
+
+function mapAudiusTrack(item: AudiusTrack, host: string): Track {
+  const genre = item.genre || 'Indie';
+  return {
+    id: `audius-${item.id}`,
+    title: item.title || 'Untitled Track',
+    artist: item.user?.name || 'Independent Artist',
+    album: 'Audius Full Stream',
+    duration: item.duration && item.duration > 10 ? item.duration : 180,
+    artwork:
+      item.artwork?.['480x480'] ||
+      item.artwork?.['1000x1000'] ||
+      item.artwork?.['150x150'] ||
+      '/assets/cover-neon-edm.webp',
+    accentHex: pickAccent(item.title || item.id),
+    moods: item.mood ? [item.mood] : guessMoodsFromGenre(genre),
+    genres: [genre],
+    kind: 'song',
+    sourceType: 'online-audius',
+    streamUrl: `${host}/v1/tracks/${encodeURIComponent(item.id)}/stream?app_name=SONARA_APP`,
+    addedAt: Date.now(),
+  };
+}
+
+/**
+ * Fetches FULL-LENGTH open-stream tracks from Audius (tries multiple discovery hosts for reliability).
+ */
+export async function searchAudiusCatalog(query: string, limit = 16, signal?: AbortSignal): Promise<Track[]> {
+  const trimmed = query.trim();
+  if (!trimmed) return [];
+  const hosts = await getAudiusHosts(signal);
+  for (const host of hosts) {
+    try {
+      const url = `${host}/v1/tracks/search?query=${encodeURIComponent(trimmed)}&app_name=SONARA_APP&limit=${limit}`;
+      const res = await fetchWithTimeout(url, 6000, signal);
+      if (!res.ok) continue;
+      const json = (await res.json()) as { data?: AudiusTrack[] };
+      const rows = Array.isArray(json.data) ? json.data : [];
+      const mapped = rows.filter((item) => item.id && item.title).map((item) => mapAudiusTrack(item, host));
+      if (mapped.length > 0) {
+        cachedAudiusHost = host;
+        return mapped;
+      }
+    } catch {
+      if (signal?.aborted) return [];
+    }
+  }
+  return [];
+}
+
+/**
+ * Fetches trending FULL-LENGTH open songs from Audius for live discovery on Home.
+ */
+export async function fetchAudiusTrending(limit = 10, signal?: AbortSignal): Promise<Track[]> {
+  const hosts = await getAudiusHosts(signal);
+  for (const host of hosts) {
+    try {
+      const url = `${host}/v1/tracks/trending?app_name=SONARA_APP&limit=${limit}`;
+      const res = await fetchWithTimeout(url, 6000, signal);
+      if (!res.ok) continue;
+      const json = (await res.json()) as { data?: AudiusTrack[] };
+      const rows = Array.isArray(json.data) ? json.data : [];
+      const mapped = rows.filter((item) => item.id && item.title).map((item) => mapAudiusTrack(item, host));
+      if (mapped.length > 0) {
+        cachedAudiusHost = host;
+        return mapped;
+      }
+    } catch {
+      if (signal?.aborted) return [];
+    }
+  }
+  return [];
+}
+
 interface ItunesResult {
   trackId: number;
   trackName?: string;
@@ -47,7 +158,7 @@ interface ItunesResult {
   releaseDate?: string;
 }
 
-export async function searchItunesCatalog(query: string, limit = 12, signal?: AbortSignal): Promise<Track[]> {
+export async function searchItunesCatalog(query: string, limit = 10, signal?: AbortSignal): Promise<Track[]> {
   const trimmed = query.trim();
   if (!trimmed) return [];
   try {
@@ -67,7 +178,7 @@ export async function searchItunesCatalog(query: string, limit = 12, signal?: Ab
           title: item.trackName!,
           artist: item.artistName!,
           album: item.collectionName || 'Single',
-          duration: 30, // iTunes open previews are 30s CORS-friendly clips
+          duration: 30, // Apple's public API only permits 30s previews for commercial label tracks
           artwork: art,
           accentHex: pickAccent(item.trackName! + item.artistName!),
           moods: guessMoodsFromGenre(genre),
@@ -84,73 +195,9 @@ export async function searchItunesCatalog(query: string, limit = 12, signal?: Ab
   }
 }
 
-interface AudiusTrack {
-  id: string;
-  title?: string;
-  duration?: number;
-  genre?: string;
-  mood?: string;
-  artwork?: { '480x480'?: string; '150x150'?: string };
-  user?: { name?: string };
-}
-
-let cachedAudiusHost: string | null = null;
-
-async function getAudiusHost(signal?: AbortSignal): Promise<string | null> {
-  if (cachedAudiusHost) return cachedAudiusHost;
-  try {
-    const res = await fetchWithTimeout('https://api.audius.co', 4500, signal);
-    if (!res.ok) return null;
-    const json = (await res.json()) as { data?: string[] };
-    const host = json.data?.[0];
-    if (host && host.startsWith('https://')) {
-      cachedAudiusHost = host;
-      return host;
-    }
-  } catch {
-    // ignore
-  }
-  return null;
-}
-
-export async function searchAudiusCatalog(query: string, limit = 8, signal?: AbortSignal): Promise<Track[]> {
-  const trimmed = query.trim();
-  if (!trimmed) return [];
-  try {
-    const host = await getAudiusHost(signal);
-    if (!host) return [];
-    const url = `${host}/v1/tracks/search?query=${encodeURIComponent(trimmed)}&app_name=SONARA_PWA&limit=${limit}`;
-    const res = await fetchWithTimeout(url, 6500, signal);
-    if (!res.ok) return [];
-    const json = (await res.json()) as { data?: AudiusTrack[] };
-    const rows = Array.isArray(json.data) ? json.data : [];
-    return rows
-      .filter((item) => item.id && item.title)
-      .map((item) => {
-        const genre = item.genre || 'Indie';
-        return {
-          id: `audius-${item.id}`,
-          title: item.title!,
-          artist: item.user?.name || 'Independent Artist',
-          album: 'Audius Open Stream',
-          duration: item.duration && item.duration > 5 ? item.duration : 180,
-          artwork: item.artwork?.['480x480'] || item.artwork?.['150x150'] || '/assets/cover-neon-edm.webp',
-          accentHex: pickAccent(item.title!),
-          moods: item.mood ? [item.mood] : guessMoodsFromGenre(genre),
-          genres: [genre],
-          kind: 'song' as const,
-          sourceType: 'online-audius' as const,
-          streamUrl: `${host}/v1/tracks/${encodeURIComponent(item.id)}/stream?app_name=SONARA_PWA`,
-          addedAt: Date.now(),
-        };
-      });
-  } catch {
-    return [];
-  }
-}
-
 export interface MultiSourceSearchResult {
-  tracks: Track[];
+  fullTracks: Track[];
+  previewTracks: Track[];
   usedProviders: string[];
   hadNetworkError: boolean;
 }
@@ -160,37 +207,39 @@ export async function searchOnlineProviders(
   options: { enableAudius: boolean },
   signal?: AbortSignal,
 ): Promise<MultiSourceSearchResult> {
-  const jobs: Array<Promise<{ name: string; items: Track[] }>> = [
-    searchItunesCatalog(query, 12, signal).then((items) => ({ name: 'iTunes Previews', items })),
-  ];
+  const jobs: Array<Promise<{ kind: 'full' | 'preview'; name: string; items: Track[] }>> = [];
+
+  // Prioritize FULL-LENGTH open streams first!
   if (options.enableAudius) {
-    jobs.push(searchAudiusCatalog(query, 8, signal).then((items) => ({ name: 'Audius Open', items })));
+    jobs.push(searchAudiusCatalog(query, 16, signal).then((items) => ({ kind: 'full', name: 'Audius Full', items })));
   }
+  jobs.push(searchItunesCatalog(query, 10, signal).then((items) => ({ kind: 'preview', name: 'iTunes 30s', items })));
 
   const settled = await Promise.allSettled(jobs);
   const usedProviders: string[] = [];
-  const merged: Track[] = [];
+  const fullTracks: Track[] = [];
+  const previewTracks: Track[] = [];
   const seen = new Set<string>();
   let anySuccess = false;
 
   for (const res of settled) {
-    if (res.status === 'fulfilled') {
-      if (res.value.items.length > 0) {
-        anySuccess = true;
-        usedProviders.push(res.value.name);
-        for (const t of res.value.items) {
-          const key = `${t.title.toLowerCase()}::${t.artist.toLowerCase()}`;
-          if (!seen.has(key)) {
-            seen.add(key);
-            merged.push(t);
-          }
+    if (res.status === 'fulfilled' && res.value.items.length > 0) {
+      anySuccess = true;
+      usedProviders.push(res.value.name);
+      for (const t of res.value.items) {
+        const key = `${t.title.toLowerCase()}::${t.artist.toLowerCase()}::${res.value.kind}`;
+        if (!seen.has(key)) {
+          seen.add(key);
+          if (res.value.kind === 'full') fullTracks.push(t);
+          else previewTracks.push(t);
         }
       }
     }
   }
 
   return {
-    tracks: merged,
+    fullTracks,
+    previewTracks,
     usedProviders,
     hadNetworkError: !anySuccess && !navigator.onLine,
   };

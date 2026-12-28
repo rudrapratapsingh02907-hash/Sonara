@@ -1,8 +1,9 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Bell,
   ChevronRight,
   Download,
+  Globe,
   Moon,
   Pencil,
   Play,
@@ -12,9 +13,10 @@ import {
 } from 'lucide-react';
 import { TrackRow } from '../components/TrackRow';
 import { CURATED_PLAYLISTS } from '../data/catalog';
+import { fetchAudiusTrending } from '../services/audioProviders';
 import { triggerPwaInstall } from '../services/pwaInstall';
 import { useSonara } from '../store/useSonaraStore';
-import type { CategoryChip } from '../types';
+import type { CategoryChip, Track } from '../types';
 
 export const HomeScreen: React.FC = () => {
   const {
@@ -34,6 +36,20 @@ export const HomeScreen: React.FC = () => {
 
   const [chip, setChip] = useState<CategoryChip>('playlists');
   const [showAllTrending, setShowAllTrending] = useState(false);
+  const [liveFullTracks, setLiveFullTracks] = useState<Track[]>([]);
+
+  useEffect(() => {
+    if (!data.playbackSettings.enableOnlineSearch || !data.playbackSettings.enableAudius || !data.featureFlags.enableAudiusProvider) {
+      return;
+    }
+    const ctrl = new AbortController();
+    void fetchAudiusTrending(8, ctrl.signal).then((tracks) => {
+      if (!ctrl.signal.aborted && tracks.length > 0) {
+        setLiveFullTracks(tracks);
+      }
+    });
+    return () => ctrl.abort();
+  }, [data.featureFlags.enableAudiusProvider, data.playbackSettings.enableAudius, data.playbackSettings.enableOnlineSearch]);
 
   const greeting = useMemo(() => {
     const h = new Date().getHours();
@@ -341,6 +357,23 @@ export const HomeScreen: React.FC = () => {
           ))}
         </div>
       </section>
+
+      {/* Live Full-Length Open Streams (Audius) */}
+      {liveFullTracks.length > 0 && (
+        <section style={{ marginTop: 26 }}>
+          <div className="section-header">
+            <h2 className="section-title">
+              <Globe size={16} color="var(--song-accent)" /> Live Full-Length Tracks
+            </h2>
+            <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>Audius Open</span>
+          </div>
+          <div className="track-list">
+            {liveFullTracks.map((tr) => (
+              <TrackRow key={tr.id} track={tr} queueContext={liveFullTracks} showSource />
+            ))}
+          </div>
+        </section>
+      )}
     </div>
   );
 };

@@ -17,17 +17,17 @@ export function formatTotalDuration(totalSeconds: number): string {
 export function sourceLabel(sourceType: string): string {
   switch (sourceType) {
     case 'online-itunes':
-      return 'Preview 30s';
+      return '30s Preview';
     case 'online-audius':
-      return 'Open Stream';
+      return 'Full • Open';
     case 'local-file':
-      return 'Local File';
+      return 'Full • Local';
     case 'external-url':
-      return 'Direct URL';
+      return 'Full • URL';
     case 'metadata-only':
       return 'Imported';
     default:
-      return 'SONARA Offline';
+      return 'Full • Offline';
   }
 }
 

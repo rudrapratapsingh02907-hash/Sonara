@@ -29,7 +29,11 @@ export function initPwaListeners(): void {
     installListeners.forEach((cb) => cb(false));
   });
 
-  if ('serviceWorker' in navigator && import.meta.env.PROD) {
+  const isNativeCapacitor = Boolean(
+    (window as unknown as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor?.isNativePlatform?.(),
+  );
+
+  if ('serviceWorker' in navigator && import.meta.env.PROD && !isNativeCapacitor) {
     window.addEventListener('load', () => {
       navigator.serviceWorker
         .register('/sw.js')

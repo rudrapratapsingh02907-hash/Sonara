@@ -1,5 +1,5 @@
 import type { Track } from '../types';
-import { searchItunesCatalog } from './audioProviders';
+import { searchAudiusCatalog, searchItunesCatalog } from './audioProviders';
 
 export interface ParsedTrackEntry {
   title: string;
@@ -126,7 +126,8 @@ export async function buildImportedTracks(
     let matched: Track | null = null;
     if (autoMatchOnline && navigator.onLine && i < 18) {
       const query = entry.artist !== 'Unknown Artist' ? `${entry.title} ${entry.artist}` : entry.title;
-      const found = await searchItunesCatalog(query, 1);
+      const fullFound = await searchAudiusCatalog(query, 1);
+      const found = fullFound.length > 0 ? fullFound : await searchItunesCatalog(query, 1);
       if (found.length > 0) {
         matched = {
           ...found[0],
