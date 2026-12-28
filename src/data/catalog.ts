@@ -566,14 +566,14 @@ export const CURATED_PLAYLISTS: Playlist[] = [
 ];
 
 export const MOODS = [
-  { id: 'Happy', label: 'Happy', emoji: '😊', bg: 'linear-gradient(145deg, #6d28d9 0%, #c084fc 100%)', accent: '#c084fc' },
-  { id: 'Sad', label: 'Sad', emoji: '🌧️', bg: 'linear-gradient(145deg, #1e3a8a 0%, #6366f1 100%)', accent: '#818cf8' },
-  { id: 'Chill', label: 'Chill', emoji: '🌿', bg: 'linear-gradient(145deg, #312e81 0%, #8b5cf6 100%)', accent: '#a78bfa' },
-  { id: 'Focus', label: 'Focus', emoji: '☀️', bg: 'linear-gradient(145deg, #115e59 0%, #2dd4bf 100%)', accent: '#2dd4bf' },
-  { id: 'Workout', label: 'Workout', emoji: '⚡', bg: 'linear-gradient(145deg, #9d174d 0%, #ec4899 100%)', accent: '#ec4899' },
-  { id: 'Romantic', label: 'Romantic', emoji: '🌇', bg: 'linear-gradient(145deg, #9a3412 0%, #f97316 100%)', accent: '#fb923c' },
-  { id: 'Late Night', label: 'Late Night', emoji: '🌙', bg: 'linear-gradient(145deg, #1e1b4b 0%, #7c3aed 100%)', accent: '#9333ea' },
-  { id: 'Party', label: 'Party', emoji: '✨', bg: 'linear-gradient(145deg, #701a75 0%, #38bdf8 100%)', accent: '#38bdf8' },
+  { id: 'Happy', label: 'Happy', emoji: '😊', bg: 'linear-gradient(155deg, rgba(168, 85, 247, 0.34) 0%, rgba(36, 24, 62, 0.68) 100%)', accent: '#c084fc' },
+  { id: 'Sad', label: 'Sad', emoji: '🌧️', bg: 'linear-gradient(155deg, rgba(99, 102, 241, 0.32) 0%, rgba(28, 22, 54, 0.72) 100%)', accent: '#818cf8' },
+  { id: 'Chill', label: 'Chill', emoji: '🌿', bg: 'linear-gradient(155deg, rgba(124, 58, 237, 0.34) 0%, rgba(30, 22, 58, 0.7) 100%)', accent: '#a78bfa' },
+  { id: 'Focus', label: 'Focus', emoji: '☀️', bg: 'linear-gradient(155deg, rgba(45, 212, 191, 0.24) 0%, rgba(30, 24, 56, 0.72) 100%)', accent: '#2dd4bf' },
+  { id: 'Workout', label: 'Workout', emoji: '⚡', bg: 'linear-gradient(155deg, rgba(236, 72, 153, 0.28) 0%, rgba(34, 20, 56, 0.72) 100%)', accent: '#ec4899' },
+  { id: 'Romantic', label: 'Romantic', emoji: '🌇', bg: 'linear-gradient(155deg, rgba(249, 115, 22, 0.28) 0%, rgba(34, 20, 54, 0.72) 100%)', accent: '#fb923c' },
+  { id: 'Late Night', label: 'Late Night', emoji: '🌙', bg: 'linear-gradient(155deg, rgba(109, 40, 217, 0.36) 0%, rgba(18, 13, 38, 0.78) 100%)', accent: '#9333ea' },
+  { id: 'Party', label: 'Party', emoji: '✨', bg: 'linear-gradient(155deg, rgba(56, 189, 248, 0.26) 0%, rgba(36, 20, 62, 0.72) 100%)', accent: '#38bdf8' },
 ];
 
 export const GENRES = [

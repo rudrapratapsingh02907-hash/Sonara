@@ -84,8 +84,9 @@ img {
   pointer-events: none;
   z-index: 0;
   background:
-    radial-gradient(ellipse 85% 55% at 22% -8%, rgba(var(--song-accent-rgb), var(--ambient-opacity)) 0%, transparent 68%),
-    radial-gradient(ellipse 70% 45% at 90% 108%, rgba(124, 58, 237, calc(var(--ambient-opacity) * 0.65)) 0%, transparent 66%);
+    radial-gradient(ellipse 78% 48% at 18% -4%, rgba(var(--song-accent-rgb), var(--ambient-opacity)) 0%, transparent 66%),
+    radial-gradient(ellipse 65% 42% at 88% 36%, rgba(139, 92, 246, calc(var(--ambient-opacity) * 0.52)) 0%, transparent 64%),
+    radial-gradient(ellipse 75% 48% at 72% 106%, rgba(109, 40, 217, calc(var(--ambient-opacity) * 0.72)) 0%, transparent 65%);
   transition: opacity 650ms var(--ease-out), background 650ms var(--ease-out);
 }
 

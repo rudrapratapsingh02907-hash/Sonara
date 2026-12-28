@@ -1,6 +1,6 @@
-/* SONARA Service Worker v1.0.1 — Fast offline shell + safe update flow */
-const CACHE_NAME = 'sonara-shell-v1.0.1';
-const RUNTIME_CACHE = 'sonara-runtime-v1.0.1';
+/* SONARA Service Worker v1.0.2 — Fast offline shell + safe update flow */
+const CACHE_NAME = 'sonara-shell-v1.0.2';
+const RUNTIME_CACHE = 'sonara-runtime-v1.0.2';
 
 const CORE_PRECACHE = [
   '/',
