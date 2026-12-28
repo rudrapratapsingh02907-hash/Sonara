@@ -2,13 +2,12 @@
 
 Clean, ad-free, offline-ready **Android App & Progressive Web App** with a deep purple smoky translucent glass design.
 
-[![Download Android APK](https://img.shields.io/badge/Download-SONARA%20APK%20(v1.1.0)-a855f7?style=for-the-badge&logo=android&logoColor=white)](https://github.com/rudrapratapsingh02907-hash/Sonara/releases/latest)
+[![Download Android APK](https://img.shields.io/badge/Download-SONARA%20APK%20(v1.1.0%20•%205.5%20MB)-a855f7?style=for-the-badge&logo=android&logoColor=white)](https://github.com/rudrapratapsingh02907-hash/Sonara/raw/main/releases/SONARA-v1.1.0.apk)
 
 ## Direct Android Download (No Browser Required!)
-1. Open [**Releases → Latest (`v1.1.0`)**](https://github.com/rudrapratapsingh02907-hash/Sonara/releases/latest).
-2. Download **`SONARA-v1.1.0.apk`**.
-3. Tap to install on your Android phone (allow *"Install unknown apps"* if prompted).
-4. **SONARA** launches as a **standalone native Android app** — no Chrome URL bar, custom glossy icon, dark purple splash, and 100% offline startup!
+1. [**Tap here to download `SONARA-v1.1.0.apk` (5.5 MB)**](https://github.com/rudrapratapsingh02907-hash/Sonara/raw/main/releases/SONARA-v1.1.0.apk) *(also linked on [**Releases → v1.1.0**](https://github.com/rudrapratapsingh02907-hash/Sonara/releases/tag/v1.1.0))*.
+2. Tap the downloaded APK on your Android phone to install (allow *"Install unknown apps"* if prompted).
+3. **SONARA** launches as a **standalone native Android app** — no Chrome URL bar, custom glossy icon, dark purple splash, and 100% offline startup!
 
 ## Full Songs vs 30s Previews (Honest Note)
 - **Full-Length Songs (Play completely):**
