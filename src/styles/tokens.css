@@ -1,0 +1,115 @@
+:root {
+  --font-display: 'Outfit', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-body: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+
+  /* Dynamic song-based accent updated smoothly at runtime */
+  --song-accent: #a855f7;
+  --song-accent-rgb: 168, 85, 247;
+
+  --radius-xs: 8px;
+  --radius-sm: 12px;
+  --radius-md: 16px;
+  --radius-lg: 22px;
+  --radius-xl: 28px;
+  --radius-pill: 999px;
+
+  --nav-height: 68px;
+  --mini-height: 64px;
+  --sidebar-width: 236px;
+
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Primary Deep Purple-Dark Theme (matches reference mockup) */
+:root,
+[data-theme='dark'] {
+  color-scheme: dark;
+  --bg-base: #0b0714;
+  --bg-elevated: #140e24;
+  --bg-card: #1a122d;
+  --bg-card-hover: #251a3f;
+  --bg-input: rgba(255, 255, 255, 0.08);
+  --bg-input-focus: rgba(255, 255, 255, 0.13);
+  --bg-sheet: #161026;
+  --bg-nav: rgba(15, 10, 29, 0.92);
+  --bg-mini: rgba(34, 24, 58, 0.94);
+
+  --border-subtle: rgba(255, 255, 255, 0.08);
+  --border-strong: rgba(255, 255, 255, 0.16);
+
+  --text-primary: #f8f5ff;
+  --text-secondary: #c1b4dd;
+  --text-muted: #9384b6;
+
+  --accent-primary: #a855f7;
+  --accent-soft: #d8b4fe;
+  --accent-contrast: #ffffff;
+  --accent-pill-bg: linear-gradient(135deg, #9333ea 0%, #c084fc 100%);
+  --play-btn-bg: #ffffff;
+  --play-btn-fg: #120921;
+
+  --chip-bg: rgba(255, 255, 255, 0.08);
+  --chip-text: #e9e0ff;
+
+  --ambient-opacity: 0.28;
+  --shadow-card: 0 10px 28px rgba(0, 0, 0, 0.36);
+  --shadow-float: 0 12px 32px rgba(4, 2, 10, 0.55);
+
+  --badge-bg: rgba(var(--song-accent-rgb), 0.18);
+  --badge-text: #e9d5ff;
+
+  --warn-bg: rgba(245, 158, 11, 0.16);
+  --warn-text: #fde68a;
+  --danger-bg: rgba(239, 68, 68, 0.16);
+  --danger-text: #fecaca;
+  --success-bg: rgba(16, 185, 129, 0.16);
+  --success-text: #a7f3d0;
+}
+
+/* Crisp High-Contrast Light Theme */
+[data-theme='light'] {
+  color-scheme: light;
+  --bg-base: #f5f2fb;
+  --bg-elevated: #ece6f8;
+  --bg-card: #ffffff;
+  --bg-card-hover: #f0eafa;
+  --bg-input: rgba(76, 29, 149, 0.07);
+  --bg-input-focus: rgba(76, 29, 149, 0.12);
+  --bg-sheet: #ffffff;
+  --bg-nav: rgba(255, 255, 255, 0.94);
+  --bg-mini: rgba(255, 255, 255, 0.97);
+
+  --border-subtle: rgba(76, 29, 149, 0.1);
+  --border-strong: rgba(76, 29, 149, 0.2);
+
+  --text-primary: #170e2b;
+  --text-secondary: #4e3f70;
+  --text-muted: #685989;
+
+  --accent-primary: #7c3aed;
+  --accent-soft: #6d28d9;
+  --accent-contrast: #ffffff;
+  --accent-pill-bg: linear-gradient(135deg, #6d28d9 0%, #9333ea 100%);
+  --play-btn-bg: #1c1033;
+  --play-btn-fg: #ffffff;
+
+  --chip-bg: rgba(76, 29, 149, 0.08);
+  --chip-text: #2e1d52;
+
+  --ambient-opacity: 0.14;
+  --shadow-card: 0 8px 22px rgba(45, 20, 95, 0.08);
+  --shadow-float: 0 12px 28px rgba(45, 20, 95, 0.14);
+
+  --badge-bg: rgba(124, 58, 237, 0.12);
+  --badge-text: #5b21b6;
+
+  --warn-bg: rgba(217, 119, 6, 0.14);
+  --warn-text: #92400e;
+  --danger-bg: rgba(220, 38, 38, 0.12);
+  --danger-text: #991b1b;
+  --success-bg: rgba(5, 150, 105, 0.13);
+  --success-text: #065f46;
+}
