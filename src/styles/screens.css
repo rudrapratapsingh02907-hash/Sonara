@@ -1335,13 +1335,14 @@ button.settings-row:hover {
 
 .modal-sheet .chips-row {
   gap: 6px;
+  flex-wrap: wrap;
 }
 .modal-sheet .chips-row .chip {
   padding: 7px 10px;
-  font-size: 0.77rem;
+  font-size: 0.76rem;
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: 3px;
 }
 
 @media (max-width: 430px) {
